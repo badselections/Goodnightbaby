@@ -53,7 +53,7 @@ input[type=range]::-moz-range-thumb{width:15px;height:15px;border:0;border-radiu
 <span id="duration">--:--</span>
 </div>
 <p class="note">Audio can continue while your screen is locked on supported devices and browsers.</p>
-<audio id="audio" preload="metadata">
+<audio id="audio" preload="auto" playsinline webkit-playsinline>
 <source src="ASMR.mp3" type="audio/mpeg">
 </audio>
 </main>
@@ -73,25 +73,13 @@ function setPlaying(on){
   buttonText.textContent=on?'Pause':'Tap to Play';
   wave.classList.toggle('is-playing',on);
   if(on) startWaveAnimation(); else stopWaveAnimation();
+  if('mediaSession' in navigator) navigator.mediaSession.playbackState=on?'playing':'paused';
   play.setAttribute('aria-label',on?'Pause audio':'Play audio');
   playIcon.innerHTML=on?'<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>':'<path d="M7 4v16l13-8z"/>';
 }
-async function prepareAudioAnalyser(){
-  if(!('AudioContext' in window || 'webkitAudioContext' in window)) return false;
-  if(!audioContext){
-    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-    audioContext=new AudioContextClass();
-    analyser=audioContext.createAnalyser();
-    analyser.fftSize=128;
-    analyser.smoothingTimeConstant=0.82;
-    frequencyData=new Uint8Array(analyser.frequencyBinCount);
-    sourceNode=audioContext.createMediaElementSource(audio);
-    sourceNode.connect(analyser);
-    analyser.connect(audioContext.destination);
-  }
-  if(audioContext.state==='suspended') await audioContext.resume();
-  return true;
-}
+// Keep playback on the native HTMLAudioElement. Routing it through Web Audio
+// can suspend audio on iOS when the screen locks or Safari backgrounds the page.
+async function prepareAudioAnalyser(){ return false; }
 function startWaveAnimation(){
   if(animationFrame) cancelAnimationFrame(animationFrame);
   const draw=()=>{
@@ -123,11 +111,12 @@ function stopWaveAnimation(){
   waveBars.forEach(bar=>{bar.setAttribute('y1','26');bar.setAttribute('y2','26');bar.style.opacity='1';});
 }
 play.addEventListener('click',async()=>{
-  if(audio.paused){try{await prepareAudioAnalyser();await audio.play()}catch(e){buttonText.textContent='Tap to Play';}}
+  if(audio.paused){try{await audio.play()}catch(e){buttonText.textContent='Tap to Play';}}
   else audio.pause();
 });
 audio.addEventListener('play',()=>setPlaying(true));
 audio.addEventListener('pause',()=>setPlaying(false));
+audio.addEventListener('ended',()=>{if('mediaSession' in navigator)navigator.mediaSession.playbackState='none';});
 audio.addEventListener('loadedmetadata',()=>{
   duration.textContent=fmt(audio.duration);
   if('mediaSession' in navigator){
